@@ -1,0 +1,48 @@
+name: cn-market
+on:
+  push:                        # 上傳或修改程式就自動執行
+    paths: ["cn.py", "szse_components.csv", ".github/workflows/cn.yml"]
+  schedule:
+    - cron: "17 23 * * 0-4"    # 週一至週五 07:17 啟動，程式等到 09:00
+    - cron: "17 8 * * 1-5"     # 16:17 收盤後重做網頁
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: cn-market
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  morning:                     # 建立網頁，並更新 09:00–12:00
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance requests
+      - run: python cn.py page
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - run: python cn.py loop 12:00
+  afternoon:                   # 更新 12:30–16:00
+    needs: morning
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance requests
+      - run: python cn.py loop 16:00
